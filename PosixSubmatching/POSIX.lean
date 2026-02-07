@@ -12,18 +12,18 @@ inductive POSIX : List α → Regex α → SubmatchEnv α → Prop
   | char (c : α) : POSIX [c] (char c) []
   | left {r₁ r₂ : Regex α} {s : List α} {Γ : SubmatchEnv α} :
     POSIX s r₁ Γ →
-    POSIX s (plus r₁ r₂) Γ
+    POSIX s (or r₁ r₂) Γ
   | right {r₁ r₂ : Regex α} {s : List α} {Γ : SubmatchEnv α} :
     POSIX s r₂ Γ →
     ¬r₁.Matches s →
-    POSIX s (plus r₁ r₂) Γ
-  | mul {r₁ r₂ : Regex α} {s s₁ s₂ : List α} {Γ Γ₁ Γ₂ : SubmatchEnv α} :
+    POSIX s (or r₁ r₂) Γ
+  | concat {r₁ r₂ : Regex α} {s s₁ s₂ : List α} {Γ Γ₁ Γ₂ : SubmatchEnv α} :
     s₁ ++ s₂ = s →
     Γ₁ ++ Γ₂ = Γ →
     POSIX s₁ r₁ Γ₁ →
     POSIX s₂ r₂ Γ₂ →
     ¬(∃ s₃ s₄, s₃ ≠ [] ∧ s₃ ++ s₄ = s₂ ∧ r₁.Matches (s₁ ++ s₃) ∧ r₂.Matches s₄) →
-    POSIX s (mul r₁ r₂) Γ
+    POSIX s (concat r₁ r₂) Γ
   | star_nil {r : Regex α} :
     POSIX [] r.star []
   | stars {r : Regex α} {s s₁ s₂ : List α} {Γ Γ₁ Γ₂ : SubmatchEnv α} :
@@ -44,9 +44,9 @@ theorem POSIX.matches {r : Regex α} {s : List α} {Γ : SubmatchEnv α} :
   induction h with
   | epsilon => exact Matches.epsilon
   | char c => exact Matches.char
-  | left h ih => exact Matches.plus_left ih
-  | right h hn ih => exact Matches.plus_right ih
-  | mul hs _ h₁ h₂ hn ih₁ ih₂ => exact Matches.mul hs ih₁ ih₂
+  | left h ih => exact Matches.or_left ih
+  | right h hn ih => exact Matches.or_right ih
+  | concat hs _ h₁ h₂ hn ih₁ ih₂ => exact Matches.concat hs ih₁ ih₂
   | star_nil => exact Matches.star_nil
   | stars hs _ h₁ h₂ hv hn ih₁ ih₂ => exact Matches.stars hs ih₁ ih₂
   | group h ih => exact Matches.group ih
@@ -59,7 +59,7 @@ theorem POSIX.submatches {r : Regex α} {s : List α} {Γ : SubmatchEnv α} :
   | char c => exact Submatches.char
   | left h ih => exact Submatches.left ih
   | right h hn ih => exact Submatches.right ih
-  | mul hs hg h₁ h₂ hn ih₁ ih₂ => exact Submatches.mul hs hg ih₁ ih₂
+  | concat hs hg h₁ h₂ hn ih₁ ih₂ => exact Submatches.concat hs hg ih₁ ih₂
   | star_nil => exact Submatches.star_nil
   | stars hs hg h₁ h₂ hv hn ih₁ ih₂ => exact Submatches.stars hs hg ih₁ ih₂
   | group h ih => exact Submatches.group ih
@@ -75,7 +75,7 @@ theorem POSIX_nil_markEmpty {r : Regex α} {Γ : SubmatchEnv α} :
   | emptyset => exact ⟨nofun, nofun⟩
   | epsilon => rfl
   | char c => exact ⟨nofun, nofun⟩
-  | plus r₁ r₂ ih₁ ih₂ =>
+  | or r₁ r₂ ih₁ ih₂ =>
     constructor
     · intro h
       cases h with
@@ -97,27 +97,27 @@ theorem POSIX_nil_markEmpty {r : Regex α} {Γ : SubmatchEnv α} :
         rw [←nullable_iff_matches_nil, ←markEmpty_nullable] at hn
         rw [nullable_iff_matches_nil] at hn
         exact POSIX.right h hn
-  | mul r₁ r₂ ih₁ ih₂ =>
+  | concat r₁ r₂ ih₁ ih₂ =>
     rw [markEmpty]
     constructor
     · intro h
       cases h with
-      | mul hs hg h₁ h₂ hn =>
+      | concat hs hg h₁ h₂ hn =>
         simp at hs
         cases hs.left
         cases hs.right
         rw [ih₁] at h₁
         rw [ih₂] at h₂
-        exact POSIX.mul rfl hg h₁ h₂ (by simp_all)
+        exact POSIX.concat rfl hg h₁ h₂ (by simp_all)
     · intro h
       cases h with
-      | mul hs hg h₁ h₂ hn =>
+      | concat hs hg h₁ h₂ hn =>
         simp at hs
         cases hs.left
         cases hs.right
         rw [←ih₁] at h₁
         rw [←ih₂] at h₂
-        exact POSIX.mul rfl hg h₁ h₂ (by simp_all)
+        exact POSIX.concat rfl hg h₁ h₂ (by simp_all)
   | star r =>
     rw [markEmpty]
     constructor
@@ -189,9 +189,9 @@ theorem POSIX.unique {r : Regex α} {s : List α} {Γ₁ Γ₂ : SubmatchEnv α}
     cases h₂ with
     | left h₂ => exact absurd h₂.matches hn
     | right h₂ hn' => exact ih h₂
-  | @mul r₁ r₂ _ _ _ _ _ _ hs hg h₁₁ h₁₂ hn ih₁ ih₂ =>
+  | @concat r₁ r₂ _ _ _ _ _ _ hs hg h₁₁ h₁₂ hn ih₁ ih₂ =>
     cases h₂ with
-    | mul hs' hg' h₂₁ h₂₂ hn' =>
+    | concat hs' hg' h₂₁ h₂₂ hn' =>
       rw [←hs'] at hs
       have hs' :=
         longest_split_unique

@@ -23,7 +23,7 @@ theorem extract_nil_posix {r : Regex α} {Γ : SubmatchEnv α} :
       cases h
       rfl
   | char c => exact ⟨nofun, nofun⟩
-  | plus r₁ r₂ ih₁ ih₂ =>
+  | or r₁ r₂ ih₁ ih₂ =>
     simp [extract]
     split_ifs with hr₁
     · constructor
@@ -52,19 +52,19 @@ theorem extract_nil_posix {r : Regex α} {Γ : SubmatchEnv α} :
           rw [←ih₂] at h
           rcases h with ⟨hr₂, h⟩
           exact ⟨Or.inr hr₂, h⟩
-  | mul r₁ r₂ ih₁ ih₂ =>
+  | concat r₁ r₂ ih₁ ih₂ =>
     simp [extract]
     constructor
     · intro ⟨hr, h⟩
       rw [←h]
       rw [←List.nil_append []]
-      apply POSIX.mul rfl rfl
+      apply POSIX.concat rfl rfl
       simp [←ih₁, hr.left]
       simp [←ih₂, hr.right]
       simp_all
     · intro h
       cases h with
-      | mul hs hg h₁ h₂ hn =>
+      | concat hs hg h₁ h₂ hn =>
         simp at hs
         rw [hs.left, ←ih₁] at h₁
         rcases h₁ with ⟨hr₁, h₁⟩
@@ -120,7 +120,7 @@ theorem posix_deriv {r : Regex α} {c : α} {s : List α} {Γ : SubmatchEnv α} 
         cases hc
         exact POSIX.char c
       · nomatch h
-  | plus r₁ r₂ ih₁ ih₂ =>
+  | or r₁ r₂ ih₁ ih₂ =>
     constructor
     · intro h
       cases h with
@@ -140,11 +140,11 @@ theorem posix_deriv {r : Regex α} {c : α} {s : List α} {Γ : SubmatchEnv α} 
         rw [←ih₂] at h
         rw [←Matches_deriv] at hn
         exact POSIX.right h hn
-  | mul r₁ r₂ ih₁ ih₂ =>
+  | concat r₁ r₂ ih₁ ih₂ =>
     constructor
     · intro h
       cases h with
-      | mul hcs hg h₁ h₂ hn =>
+      | concat hcs hg h₁ h₂ hn =>
         rename_i s₁ _ _ _
         simp [deriv]
         split_ifs with hr
@@ -156,7 +156,7 @@ theorem posix_deriv {r : Regex α} {c : α} {s : List α} {Γ : SubmatchEnv α} 
             rw [←POSIX_nil_markEmpty] at h₁
             apply POSIX.right
             rw [←List.nil_append s]
-            apply POSIX.mul rfl hg
+            apply POSIX.concat rfl hg
             exact h₁
             exact h₂
             simp
@@ -165,7 +165,7 @@ theorem posix_deriv {r : Regex α} {c : α} {s : List α} {Γ : SubmatchEnv α} 
             exact absurd hr₁ hx
             intro hn'
             cases hn' with
-            | @mul s₁ s₂ _ _ _ hs h₁' h₂' =>
+            | @concat s₁ s₂ _ _ _ hs h₁' h₂' =>
               rw [←Matches_deriv] at h₁'
               cases hs
               simp_all
@@ -177,7 +177,7 @@ theorem posix_deriv {r : Regex α} {c : α} {s : List α} {Γ : SubmatchEnv α} 
             apply POSIX.left
             rw [←hcs.right]
             simp_rw [List.cons_append, Matches_deriv] at hn
-            exact POSIX.mul rfl hg h₁ h₂ hn
+            exact POSIX.concat rfl hg h₁ h₂ hn
         · cases s₁ with
           | nil =>
             rw [nullable_iff_matches_nil] at hr
@@ -188,28 +188,28 @@ theorem posix_deriv {r : Regex α} {c : α} {s : List α} {Γ : SubmatchEnv α} 
             cases hcs.right
             rw [ih₁] at h₁
             simp_rw [List.cons_append, Matches_deriv] at hn
-            exact POSIX.mul rfl hg h₁ h₂ hn
+            exact POSIX.concat rfl hg h₁ h₂ hn
     · intro h
       simp at h
       split_ifs at h with hr
       · cases h with
         | left h =>
           cases h with
-          | mul hs hg h₁ h₂ hn =>
+          | concat hs hg h₁ h₂ hn =>
             rw [←ih₁] at h₁
             simp_rw [←Matches_deriv, ←List.cons_append] at hn
             rw [←hs, ←List.cons_append]
-            exact POSIX.mul rfl hg h₁ h₂ hn
+            exact POSIX.concat rfl hg h₁ h₂ hn
         | right h hr₁ =>
           cases h with
-          | mul hs hg h₁ h₂ hn =>
+          | concat hs hg h₁ h₂ hn =>
             subst hs
             rw [←ih₂] at h₂
             cases (POSIX_markEmpty h₁)
             rw [POSIX_nil_markEmpty] at h₁
             simp
             rw [←List.nil_append (c::_)]
-            refine POSIX.mul rfl hg h₁ h₂ ?_
+            refine POSIX.concat rfl hg h₁ h₂ ?_
             simp at hr₁
             simp
             intro x₁ hx₁ x₂ hcs h₁' h₂'
@@ -220,14 +220,14 @@ theorem posix_deriv {r : Regex α} {c : α} {s : List α} {Γ : SubmatchEnv α} 
               cases hcs.left
               cases hcs.right
               rw [Matches_deriv] at h₁'
-              exact absurd (Matches.mul rfl h₁' h₂') hr₁
+              exact absurd (Matches.concat rfl h₁' h₂') hr₁
       · cases h with
-        | mul hs hg h₁ h₂ hn =>
+        | concat hs hg h₁ h₂ hn =>
           subst hs
           rw [←ih₁] at h₁
           simp_rw [←Matches_deriv, ←List.cons_append] at hn
           rw [←List.cons_append]
-          exact POSIX.mul rfl hg h₁ h₂ hn
+          exact POSIX.concat rfl hg h₁ h₂ hn
   | star r ih =>
     constructor
     · intro h
@@ -242,10 +242,10 @@ theorem posix_deriv {r : Regex α} {c : α} {s : List α} {Γ : SubmatchEnv α} 
           cases hcs.right
           rw [ih] at h₁
           simp_rw [List.cons_append, Matches_deriv] at hn
-          exact POSIX.mul rfl hg h₁ h₂ hn
+          exact POSIX.concat rfl hg h₁ h₂ hn
     · intro h
       cases h with
-      | mul hs hg h₁ h₂ hn =>
+      | concat hs hg h₁ h₂ hn =>
         subst hs
         rw [←ih] at h₁
         rw [←List.cons_append]

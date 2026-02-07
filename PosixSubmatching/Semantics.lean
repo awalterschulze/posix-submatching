@@ -9,17 +9,17 @@ namespace Regex
 inductive Matches : Regex α → List α → Prop
   | epsilon : Matches epsilon []
   | char {c : α} : Matches (char c) [c]
-  | plus_left {s : List α} {r₁ r₂ : Regex α} :
+  | or_left {s : List α} {r₁ r₂ : Regex α} :
     Matches r₁ s →
-    Matches (r₁.plus r₂) s
-  | plus_right {s : List α} {r₁ r₂ : Regex α} :
+    Matches (r₁.or r₂) s
+  | or_right {s : List α} {r₁ r₂ : Regex α} :
     Matches r₂ s →
-    Matches (r₁.plus r₂) s
-  | mul {s₁ s₂ s : List α} {r₁ r₂ : Regex α} :
+    Matches (r₁.or r₂) s
+  | concat {s₁ s₂ s : List α} {r₁ r₂ : Regex α} :
     s₁ ++ s₂ = s →
     Matches r₁ s₁ →
     Matches r₂ s₂ →
-    Matches (r₁.mul r₂) s
+    Matches (r₁.concat r₂) s
   | star_nil {r : Regex α} :
     Matches r.star []
   | stars {s₁ s₂ s : List α} {r : Regex α} :
@@ -36,16 +36,16 @@ inductive Submatches : List α → Regex α → SubmatchEnv α → Prop
   | char {c : α} : Submatches [c] (char c) []
   | left {s : List α} {r₁ r₂ : Regex α} {Γ : SubmatchEnv α} :
     Submatches s r₁ Γ →
-    Submatches s (r₁.plus r₂) Γ
+    Submatches s (r₁.or r₂) Γ
   | right {s : List α} {r₁ r₂ : Regex α} {Γ : SubmatchEnv α} :
     Submatches s r₂ Γ →
-    Submatches s (r₁.plus r₂) Γ
-  | mul {s s₁ s₂ : List α} {r₁ r₂ : Regex α} {Γ Γ₁ Γ₂ : SubmatchEnv α} :
+    Submatches s (r₁.or r₂) Γ
+  | concat {s s₁ s₂ : List α} {r₁ r₂ : Regex α} {Γ Γ₁ Γ₂ : SubmatchEnv α} :
     s₁ ++ s₂ = s →
     Γ₁ ++ Γ₂ = Γ →
     Submatches s₁ r₁ Γ₁ →
     Submatches s₂ r₂ Γ₂ →
-    Submatches s (r₁.mul r₂) Γ
+    Submatches s (r₁.concat r₂) Γ
   | star_nil {r : Regex α} : Submatches [] r.star []
   | stars {s s₁ s₂ : List α} {r : Regex α} {Γ Γ₁ Γ₂ : SubmatchEnv α} :
     s₁ ++ s₂ = s →
@@ -62,10 +62,10 @@ theorem Submatches.matches {r : Regex α} {s : List α} {Γ : SubmatchEnv α} (h
   induction h with
   | epsilon => exact Matches.epsilon
   | char => exact Matches.char
-  | left h ih => exact Matches.plus_left ih
-  | right h ih => exact Matches.plus_right ih
-  | mul hs _ h₁ h₂ ih₁ ih₂ =>
-    exact Matches.mul hs ih₁ ih₂
+  | left h ih => exact Matches.or_left ih
+  | right h ih => exact Matches.or_right ih
+  | concat hs _ h₁ h₂ ih₁ ih₂ =>
+    exact Matches.concat hs ih₁ ih₂
   | star_nil => exact Matches.star_nil
   | stars hs _ h₁ h₂ ih₁ ih₂ =>
     exact Matches.stars hs ih₁ ih₂
@@ -76,16 +76,16 @@ theorem Matches.exists_submatches {r : Regex α} {s : List α} (h : Matches r s)
   induction h with
   | epsilon => exact ⟨[], Submatches.epsilon⟩
   | char => exact ⟨[], Submatches.char⟩
-  | plus_left h ih =>
+  | or_left h ih =>
     rcases ih with ⟨Γ, ih⟩
     exact ⟨Γ, Submatches.left ih⟩
-  | plus_right h ih =>
+  | or_right h ih =>
     rcases ih with ⟨Γ, ih⟩
     exact ⟨Γ, Submatches.right ih⟩
-  | mul hs h₁ h₂ ih₁ ih₂ =>
+  | concat hs h₁ h₂ ih₁ ih₂ =>
     rcases ih₁ with ⟨Γ₁, ih₁⟩
     rcases ih₂ with ⟨Γ₂, ih₂⟩
-    exact ⟨Γ₁ ++ Γ₂, Submatches.mul hs rfl ih₁ ih₂⟩
+    exact ⟨Γ₁ ++ Γ₂, Submatches.concat hs rfl ih₁ ih₂⟩
   | star_nil =>
     exact ⟨[], Submatches.star_nil⟩
   | stars hs h₁ h₂ ih₁ ih₂ =>
@@ -116,26 +116,26 @@ theorem matches_char_iff {c : α} {s : List α} :
     rw [h]
     exact Matches.char
 
-theorem matches_plus_iff {s : List α} {r₁ r₂ : Regex α} :
-  Matches (r₁.plus r₂) s ↔ Matches r₁ s ∨ Matches r₂ s := by
+theorem matches_or_iff {s : List α} {r₁ r₂ : Regex α} :
+  Matches (r₁.or r₂) s ↔ Matches r₁ s ∨ Matches r₂ s := by
   constructor
   · intro h
     cases h with
-    | plus_left h => exact Or.inl h
-    | plus_right h => exact Or.inr h
+    | or_left h => exact Or.inl h
+    | or_right h => exact Or.inr h
   · intro h
     cases h with
-    | inl h => exact Matches.plus_left h
-    | inr h => exact Matches.plus_right h
+    | inl h => exact Matches.or_left h
+    | inr h => exact Matches.or_right h
 
-theorem matches_mul_iff {s : List α} {r₁ r₂ : Regex α} :
-  Matches (r₁.mul r₂) s ↔ ∃ s₁ s₂, s₁ ++ s₂ = s ∧ Matches r₁ s₁ ∧ Matches r₂ s₂ := by
+theorem matches_concat_iff {s : List α} {r₁ r₂ : Regex α} :
+  Matches (r₁.concat r₂) s ↔ ∃ s₁ s₂, s₁ ++ s₂ = s ∧ Matches r₁ s₁ ∧ Matches r₂ s₂ := by
   constructor
   · intro h
     cases h with
-    | mul hs h₁ h₂ => exact ⟨_, _ , hs, h₁, h₂⟩
+    | concat hs h₁ h₂ => exact ⟨_, _ , hs, h₁, h₂⟩
   · intro ⟨_, _, hs, h₁, h₂⟩
-    exact Matches.mul hs h₁ h₂
+    exact Matches.concat hs h₁ h₂
 
 theorem matches_star_iff {s : List α} {r : Regex α} :
   Matches r.star s ↔ s = [] ∨ (∃ s₁ s₂, s₁ ≠ [] ∧ s₁ ++ s₂ = s ∧ Matches r s₁ ∧ Matches r.star s₂) := by
@@ -181,12 +181,12 @@ theorem nullable_iff_matches_nil {r : Regex α} :
     simp only [nullable, true_iff]
     exact Matches.epsilon
   | char => exact ⟨nofun, nofun⟩
-  | plus r₁ r₂ ih₁ ih₂ =>
+  | or r₁ r₂ ih₁ ih₂ =>
     simp only [nullable, Bool.or_eq_true]
-    rw [ih₁, ih₂, matches_plus_iff]
-  | mul r₁ r₂ ih₁ ih₂ =>
+    rw [ih₁, ih₂, matches_or_iff]
+  | concat r₁ r₂ ih₁ ih₂ =>
     simp only [nullable, Bool.and_eq_true]
-    rw [ih₁, ih₂, matches_mul_iff]
+    rw [ih₁, ih₂, matches_concat_iff]
     simp [and_assoc]
   | star r =>
     simp only [nullable, true_iff]
@@ -201,10 +201,10 @@ theorem markEmpty_nullable {r : Regex α} :
   | emptyset => rfl
   | epsilon => rfl
   | char _ => rfl
-  | plus r₁ r₂ ih₁ ih₂ =>
+  | or r₁ r₂ ih₁ ih₂ =>
     rw [markEmpty, nullable, nullable]
     rw [ih₁, ih₂]
-  | mul r₁ r₂ ih₁ ih₂ =>
+  | concat r₁ r₂ ih₁ ih₂ =>
     rw [markEmpty, nullable, nullable]
     rw [ih₁, ih₂]
   | star r =>
@@ -223,13 +223,13 @@ theorem markEmpty_matches_nil {r : Regex α} {s : List α} :
     cases h
     rfl
   | char c => nomatch h
-  | plus r₁ r₂ ih₁ ih₂ =>
+  | or r₁ r₂ ih₁ ih₂ =>
     cases h with
-    | plus_left h => exact ih₁ h
-    | plus_right h => exact ih₂ h
-  | mul r₁ r₂ ih₁ ih₂ =>
+    | or_left h => exact ih₁ h
+    | or_right h => exact ih₂ h
+  | concat r₁ r₂ ih₁ ih₂ =>
     cases h with
-    | mul hs h₁ h₂ =>
+    | concat hs h₁ h₂ =>
       rw [←hs, List.append_eq_nil_iff]
       exact ⟨ih₁ h₁, ih₂ h₂⟩
   | star r ih =>
@@ -242,13 +242,13 @@ theorem markEmpty_matches_nil {r : Regex α} {s : List α} :
     cases h with
     | group h => exact ih h
 
-theorem matches_deriv_mul_iff [DecidableEq α] {r₁ r₂ : Regex α} {c : α} {s : List α} :
-  Matches (deriv (r₁.mul r₂) c) s ↔ Matches ((r₁.deriv c).mul r₂) s ∨
-  (r₁.nullable ∧ Matches (r₁.markEmpty.mul (r₂.deriv c)) s) := by
+theorem matches_deriv_concat_iff [DecidableEq α] {r₁ r₂ : Regex α} {c : α} {s : List α} :
+  Matches (deriv (r₁.concat r₂) c) s ↔ Matches ((r₁.deriv c).concat r₂) s ∨
+  (r₁.nullable ∧ Matches (r₁.markEmpty.concat (r₂.deriv c)) s) := by
   rw [deriv]
   split
   · case isTrue hn =>
-    rw [matches_plus_iff]
+    rw [matches_or_iff]
     simp [hn]
   · case isFalse hn =>
     simp [hn]
@@ -272,13 +272,13 @@ theorem Matches_deriv [DecidableEq α] {r : Regex α} {c : α} {s : List α} :
         refine ⟨?_, rfl⟩
         assumption
       · nomatch h
-  | plus r₁ r₂ ih₁ ih₂ =>
+  | or r₁ r₂ ih₁ ih₂ =>
     rw [deriv]
-    rw [matches_plus_iff, matches_plus_iff]
+    rw [matches_or_iff, matches_or_iff]
     rw [ih₁, ih₂]
-  | mul r₁ r₂ ih₁ ih₂ =>
-    rw [matches_deriv_mul_iff]
-    repeat rw [matches_mul_iff]
+  | concat r₁ r₂ ih₁ ih₂ =>
+    rw [matches_deriv_concat_iff]
+    repeat rw [matches_concat_iff]
     constructor
     · intro ⟨s₁, s₂, hs, h₁, h₂⟩
       rw [List.append_eq_cons_iff] at hs
@@ -302,7 +302,7 @@ theorem Matches_deriv [DecidableEq α] {r : Regex α} {c : α} {s : List α} :
         subst hs
         exact ⟨[], c::s₂, rfl, hn, ih₂.mpr h₂⟩
   | star r ih =>
-    rw [deriv, matches_star_iff, matches_mul_iff]
+    rw [deriv, matches_star_iff, matches_concat_iff]
     simp [←ih]
     constructor
     · intro ⟨s₁, hs₁, s₂, hs, h₁, h₂⟩
