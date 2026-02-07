@@ -1,4 +1,5 @@
 import PosixSubmatching.Regex
+import PosixSubmatching.Semantics
 
 open Regex
 
