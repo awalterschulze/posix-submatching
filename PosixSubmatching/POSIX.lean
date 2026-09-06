@@ -1,4 +1,5 @@
 import PosixSubmatching.Regex
+import PosixSubmatching.Language
 import PosixSubmatching.Semantics
 
 open Regex
@@ -9,6 +10,7 @@ variable {α : Type u}
 
 inductive POSIX : List α → Regex α → SubmatchEnv α → Prop
   | epsilon : POSIX [] epsilon []
+  | matched (c : α) : POSIX [] (matched c) []
   | char (c : α) : POSIX [c] (char c) []
   | left {r₁ r₂ : Regex α} {s : List α} {Γ : SubmatchEnv α} :
     POSIX s r₁ Γ →
@@ -34,15 +36,16 @@ inductive POSIX : List α → Regex α → SubmatchEnv α → Prop
     s₁ ≠ [] →
     ¬(∃ s₃ s₄, s₃ ≠ [] ∧ s₃ ++ s₄ = s₂ ∧ r.Matches (s₁ ++ s₃) ∧ (star r).Matches s₄) →
     POSIX s (star r) Γ
-  | group {n : Nat} {s cs : List α} {r : Regex α} {Γ : SubmatchEnv α} :
+  | group {n : Nat} {s cs: List α} {r : Regex α} {Γ : SubmatchEnv α} :
     POSIX s r Γ →
-    POSIX s (group n cs r) ((n, cs ++ s) :: Γ)
+    POSIX s (group n r) ((n, cs ++ s) :: Γ)
 
 theorem POSIX.matches {r : Regex α} {s : List α} {Γ : SubmatchEnv α} :
   POSIX s r Γ → r.Matches s := by
   intro h
   induction h with
   | epsilon => exact Matches.epsilon
+  | matched _ => exact Matches.matched
   | char c => exact Matches.char
   | left h ih => exact Matches.or_left ih
   | right h hn ih => exact Matches.or_right ih
@@ -56,6 +59,7 @@ theorem POSIX.submatches {r : Regex α} {s : List α} {Γ : SubmatchEnv α} :
   intro h
   induction h with
   | epsilon => exact Submatches.epsilon
+  | matched _ => exact Submatches.matched
   | char c => exact Submatches.char
   | left h ih => exact Submatches.left ih
   | right h hn ih => exact Submatches.right ih
@@ -74,6 +78,7 @@ theorem POSIX_nil_markEmpty {r : Regex α} {Γ : SubmatchEnv α} :
   induction r generalizing Γ with
   | emptyset => exact ⟨nofun, nofun⟩
   | epsilon => rfl
+  | matched c => rfl
   | char c => exact ⟨nofun, nofun⟩
   | or r₁ r₂ ih₁ ih₂ =>
     constructor
@@ -133,7 +138,7 @@ theorem POSIX_nil_markEmpty {r : Regex α} {Γ : SubmatchEnv α} :
       | stars hs _ _ _ hs₁ =>
         simp at hs
         exact absurd hs.left hs₁
-  | group n s r ih =>
+  | group n r ih =>
     rw [markEmpty]
     constructor
     · intro h
@@ -176,6 +181,9 @@ theorem POSIX.unique {r : Regex α} {s : List α} {Γ₁ Γ₂ : SubmatchEnv α}
   Γ₁ = Γ₂ := by
   induction h₁ generalizing Γ₂ with
   | epsilon =>
+    cases h₂
+    rfl
+  | matched c =>
     cases h₂
     rfl
   | char c =>
@@ -228,4 +236,11 @@ theorem POSIX.unique {r : Regex α} {s : List α} {Γ₁ Γ₂ : SubmatchEnv α}
       rw [ih₁ h₂₁, ih₂ h₂₂]
   | group h₁ ih =>
     cases h₂ with
-    | group h₂ => simp [ih h₂]
+    | group h₂ =>
+      congr 1
+      · congr 1
+
+
+        sorry
+      · apply ih
+        apply h₂

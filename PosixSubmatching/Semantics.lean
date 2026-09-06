@@ -1,4 +1,5 @@
 import PosixSubmatching.Regex
+import PosixSubmatching.Language
 
 universe u
 
@@ -6,33 +7,9 @@ variable {α : Type u}
 
 namespace Regex
 
-inductive Matches : Regex α → List α → Prop
-  | epsilon : Matches epsilon []
-  | char {c : α} : Matches (char c) [c]
-  | or_left {s : List α} {r₁ r₂ : Regex α} :
-    Matches r₁ s →
-    Matches (r₁.or r₂) s
-  | or_right {s : List α} {r₁ r₂ : Regex α} :
-    Matches r₂ s →
-    Matches (r₁.or r₂) s
-  | concat {s₁ s₂ s : List α} {r₁ r₂ : Regex α} :
-    s₁ ++ s₂ = s →
-    Matches r₁ s₁ →
-    Matches r₂ s₂ →
-    Matches (r₁.concat r₂) s
-  | star_nil {r : Regex α} :
-    Matches r.star []
-  | stars {s₁ s₂ s : List α} {r : Regex α} :
-    s₁ ++ s₂ = s →
-    Matches r s₁ →
-    Matches r.star s₂ →
-    Matches r.star s
-  | group {n : Nat} {s cs : List α} {r : Regex α} :
-    Matches r s →
-    Matches (group n cs r) s
-
 inductive Submatches : List α → Regex α → SubmatchEnv α → Prop
   | epsilon : Submatches [] epsilon []
+  | matched {c : α} : Submatches [] (matched c) []
   | char {c : α} : Submatches [c] (char c) []
   | left {s : List α} {r₁ r₂ : Regex α} {Γ : SubmatchEnv α} :
     Submatches s r₁ Γ →
@@ -53,14 +30,15 @@ inductive Submatches : List α → Regex α → SubmatchEnv α → Prop
     Submatches s₁ r Γ₁ →
     Submatches s₂ r.star Γ₂ →
     Submatches s r.star Γ
-  | group {n : Nat} {s cs : List α} {r : Regex α} {Γ : SubmatchEnv α} :
+  | group {n : Nat} {s cs: List α} {r : Regex α} {Γ : SubmatchEnv α}:
     Submatches s r Γ →
-    Submatches s (group n cs r) ((n, cs ++ s) :: Γ)
+    Submatches s (group n r) ((n, cs ++ s) :: Γ)
 
 theorem Submatches.matches {r : Regex α} {s : List α} {Γ : SubmatchEnv α} (h : Submatches s r Γ) :
   Matches r s := by
   induction h with
   | epsilon => exact Matches.epsilon
+  | matched => exact Matches.matched
   | char => exact Matches.char
   | left h ih => exact Matches.or_left ih
   | right h ih => exact Matches.or_right ih
@@ -70,31 +48,6 @@ theorem Submatches.matches {r : Regex α} {s : List α} {Γ : SubmatchEnv α} (h
   | stars hs _ h₁ h₂ ih₁ ih₂ =>
     exact Matches.stars hs ih₁ ih₂
   | group h ih => exact Matches.group ih
-
-theorem Matches.exists_submatches {r : Regex α} {s : List α} (h : Matches r s) :
-  ∃ Γ, Submatches s r Γ := by
-  induction h with
-  | epsilon => exact ⟨[], Submatches.epsilon⟩
-  | char => exact ⟨[], Submatches.char⟩
-  | or_left h ih =>
-    rcases ih with ⟨Γ, ih⟩
-    exact ⟨Γ, Submatches.left ih⟩
-  | or_right h ih =>
-    rcases ih with ⟨Γ, ih⟩
-    exact ⟨Γ, Submatches.right ih⟩
-  | concat hs h₁ h₂ ih₁ ih₂ =>
-    rcases ih₁ with ⟨Γ₁, ih₁⟩
-    rcases ih₂ with ⟨Γ₂, ih₂⟩
-    exact ⟨Γ₁ ++ Γ₂, Submatches.concat hs rfl ih₁ ih₂⟩
-  | star_nil =>
-    exact ⟨[], Submatches.star_nil⟩
-  | stars hs h₁ h₂ ih₁ ih₂ =>
-    rcases ih₁ with ⟨Γ₁, ih₁⟩
-    rcases ih₂ with ⟨Γ₂, ih₂⟩
-    exact ⟨Γ₁ ++ Γ₂, Submatches.stars hs rfl ih₁ ih₂⟩
-  | @group n s cs r h ih =>
-    rcases ih with ⟨Γ, ih⟩
-    exact ⟨(n, cs ++ s) :: Γ, Submatches.group ih⟩
 
 theorem matches_epsilon_iff {s : List α} :
   Matches epsilon s ↔ s = [] := by
@@ -164,8 +117,8 @@ theorem matches_star_iff {s : List α} {r : Regex α} :
     | Or.inr ⟨s₁, s₂, _, hs, h₁, h₂⟩ =>
       exact Matches.stars hs h₁ h₂
 
-theorem matches_group_iff {n : Nat} {s k : List α} {r : Regex α} :
-  Matches (group n k r) s ↔ Matches r s := by
+theorem matches_group_iff {n : Nat} {s : List α} {r : Regex α} :
+  Matches (group n r) s ↔ Matches r s := by
   constructor
   · intro h
     cases h with
@@ -180,6 +133,9 @@ theorem nullable_iff_matches_nil {r : Regex α} :
   | epsilon =>
     simp only [nullable, true_iff]
     exact Matches.epsilon
+  | matched c =>
+    simp only [nullable, true_iff]
+    exact Matches.matched
   | char => exact ⟨nofun, nofun⟩
   | or r₁ r₂ ih₁ ih₂ =>
     simp only [nullable, Bool.or_eq_true]
@@ -191,15 +147,17 @@ theorem nullable_iff_matches_nil {r : Regex α} :
   | star r =>
     simp only [nullable, true_iff]
     exact Matches.star_nil
-  | group _ _ h ih =>
+  | group n r ih =>
     simp only [nullable]
-    rw [ih, matches_group_iff]
+    rw [ih]
+    rw [matches_group_iff]
 
 theorem markEmpty_nullable {r : Regex α} :
   r.markEmpty.nullable = r.nullable := by
   induction r with
   | emptyset => rfl
   | epsilon => rfl
+  | matched _ => rfl
   | char _ => rfl
   | or r₁ r₂ ih₁ ih₂ =>
     rw [markEmpty, nullable, nullable]
@@ -210,7 +168,7 @@ theorem markEmpty_nullable {r : Regex α} :
   | star r =>
     rw [markEmpty]
     rfl
-  | group n s r ih =>
+  | group n r ih =>
     rw [markEmpty, nullable, nullable]
     exact ih
 
@@ -220,6 +178,9 @@ theorem markEmpty_matches_nil {r : Regex α} {s : List α} :
   induction r generalizing s with
   | emptyset => nomatch h
   | epsilon =>
+    cases h
+    rfl
+  | matched _ =>
     cases h
     rfl
   | char c => nomatch h
@@ -238,7 +199,7 @@ theorem markEmpty_matches_nil {r : Regex α} {s : List α} :
     | Or.inl h => exact h
     | Or.inr ⟨s₁, s₂, hs₁, hs, h₁, h₂⟩ =>
       exact absurd (ih h₁) hs₁
-  | group n s r ih =>
+  | group n r ih =>
     cases h with
     | group h => exact ih h
 
@@ -258,6 +219,7 @@ theorem Matches_deriv [DecidableEq α] {r : Regex α} {c : α} {s : List α} :
   induction r generalizing s with
   | emptyset => exact ⟨nofun, nofun⟩
   | epsilon => exact ⟨nofun, nofun⟩
+  | matched _ => exact ⟨nofun, nofun⟩
   | char c =>
     rw [matches_char_iff, deriv]
     rw [List.cons.injEq]
@@ -265,7 +227,7 @@ theorem Matches_deriv [DecidableEq α] {r : Regex α} {c : α} {s : List α} :
     · intro ⟨hc, hs⟩
       rw [hc, hs]
       simp only [↓reduceIte]
-      exact Matches.epsilon
+      exact Matches.matched
     · intro h
       split at h
       · cases h
@@ -314,7 +276,7 @@ theorem Matches_deriv [DecidableEq α] {r : Regex α} {c : α} {s : List α} :
         exact ⟨xs, s₂, hs.right, h₁, h₂⟩
     · intro ⟨s₁, s₂, hs, h₁, h₂⟩
       exact ⟨c::s₁, by simp, s₂, by simp [hs], h₁, h₂⟩
-  | group n k r ih =>
+  | group n r ih =>
     rw [deriv, matches_group_iff, matches_group_iff]
     exact ih
 
